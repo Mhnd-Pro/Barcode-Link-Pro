@@ -21,9 +21,7 @@ class _PhoneAppState extends State<PhoneApp> {
 
   final _hostController = TextEditingController();
   final _portController = TextEditingController(text: '8765');
-  final _scannerController = MobileScannerController(
-    autoZoom: true,
-  );
+  final _scannerController = MobileScannerController(autoZoom: true);
   Socket? _socket;
   StreamSubscription<String>? _responseSubscription;
   String _status = 'أدخل عنوان IP للكمبيوتر ثم اتصل.';
