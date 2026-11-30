@@ -204,17 +204,13 @@ class _DesktopAppState extends State<DesktopApp> {
   Widget _buildHeader(ThemeData theme) {
     return Row(
       children: [
-        Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Icon(
-            Icons.qr_code_scanner,
-            color: Colors.white,
-            size: 30,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.asset(
+            'packages/desktop_app/assets/desktop_app_icon.png',
+            width: 54,
+            height: 54,
+            fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: 14),

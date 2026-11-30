@@ -17,10 +17,11 @@ class PhoneApp extends StatefulWidget {
 }
 
 class _PhoneAppState extends State<PhoneApp> {
+  static const _phoneAudio = MethodChannel('barcode_link/phone_audio');
+
   final _hostController = TextEditingController();
   final _portController = TextEditingController(text: '8765');
   final _scannerController = MobileScannerController(
-    formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
     autoZoom: true,
   );
   Socket? _socket;
@@ -139,10 +140,9 @@ class _PhoneAppState extends State<PhoneApp> {
   void _onDetect(BarcodeCapture capture) {
     String? value;
     for (final barcode in capture.barcodes) {
-      if (barcode.format != BarcodeFormat.qrCode) continue;
-      final rawValue = barcode.rawValue;
-      if (rawValue != null && rawValue.isNotEmpty) {
-        value = rawValue;
+      final text = barcode.rawValue ?? barcode.displayValue;
+      if (text != null && text.isNotEmpty) {
+        value = text;
         break;
       }
     }
@@ -171,9 +171,43 @@ class _PhoneAppState extends State<PhoneApp> {
 
   Future<void> _notifyScanDetected() async {
     await Future.wait<void>(<Future<void>>[
-      SystemSound.play(SystemSoundType.alert),
-      HapticFeedback.mediumImpact(),
+      _playScanSound(),
+      _playScanVibration(),
     ]);
+  }
+
+  Future<void> _playScanSound() async {
+    try {
+      await _phoneAudio.invokeMethod<void>('playScanSound');
+    } on MissingPluginException {
+      await _playSystemAlert();
+    } on PlatformException catch (error) {
+      _reportFeedbackError('تعذر تشغيل صوت القراءة: ${error.message}');
+    }
+  }
+
+  Future<void> _playSystemAlert() async {
+    try {
+      await SystemSound.play(SystemSoundType.alert);
+    } on MissingPluginException {
+      _reportFeedbackError('ميزة صوت القراءة غير متاحة على هذا الجهاز.');
+    } on PlatformException catch (error) {
+      _reportFeedbackError('تعذر تشغيل صوت القراءة: ${error.message}');
+    }
+  }
+
+  Future<void> _playScanVibration() async {
+    try {
+      await HapticFeedback.mediumImpact();
+    } on MissingPluginException {
+      _reportFeedbackError('ميزة الاهتزاز غير متاحة على هذا الجهاز.');
+    } on PlatformException catch (error) {
+      _reportFeedbackError('تعذر تشغيل الاهتزاز: ${error.message}');
+    }
+  }
+
+  void _reportFeedbackError(String message) {
+    if (mounted) setState(() => _status = message);
   }
 
   Future<void> _sendBarcode(Socket socket, String value) async {
