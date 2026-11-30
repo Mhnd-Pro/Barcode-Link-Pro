@@ -1,0 +1,17 @@
+name: desktop_app
+description: Desktop TCP bridge and barcode destination fields.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  barcode_link_protocol:
+    path: ../Shared
+
+flutter:
+  uses-material-design: true

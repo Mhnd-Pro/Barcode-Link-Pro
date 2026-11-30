@@ -1,0 +1,7 @@
+name: barcode_link_protocol
+description: Shared message protocol for Barcode Link.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.14.0
