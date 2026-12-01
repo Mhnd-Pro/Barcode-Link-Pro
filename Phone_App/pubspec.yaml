@@ -1,7 +1,7 @@
 name: phone_app
 description: Phone barcode scanner and TCP client.
 publish_to: none
-version: 1.0.0
+version: 1.5.0
 
 environment:
   sdk: ^3.14.0
@@ -16,3 +16,5 @@ dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/phone_app_icon.png

@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'package:barcode_link_protocol/app_info.dart';
 import 'package:barcode_link_protocol/scan_protocol.dart';
 
 class PhoneApp extends StatefulWidget {
@@ -18,6 +20,9 @@ class PhoneApp extends StatefulWidget {
 
 class _PhoneAppState extends State<PhoneApp> {
   static const _phoneAudio = MethodChannel('barcode_link/phone_audio');
+  static const _phonePreferences = MethodChannel(
+    'barcode_link/phone_preferences',
+  );
 
   final _hostController = TextEditingController();
   final _portController = TextEditingController(text: '8765');
@@ -53,6 +58,13 @@ class _PhoneAppState extends State<PhoneApp> {
   DateTime? _lastScanTime;
   bool _isConnecting = false;
   bool _isConnected = false;
+  late final Future<void> _savedIpLoad;
+
+  @override
+  void initState() {
+    super.initState();
+    _savedIpLoad = _restoreLastUsedIp();
+  }
 
   @override
   void dispose() {
@@ -64,22 +76,22 @@ class _PhoneAppState extends State<PhoneApp> {
   }
 
   Future<void> _connect() async {
-    final host = _hostController.text.trim();
-    final port = int.tryParse(_portController.text.trim());
-    if (InternetAddress.tryParse(host) == null) {
-      setState(() => _status = 'أدخل عنوان IP صحيحاً للكمبيوتر.');
-      return;
-    }
-    if (port == null || port < 1 || port > 65535) {
-      setState(() => _status = 'أدخل منفذاً صحيحاً بين 1 و65535.');
-      return;
-    }
-
-    setState(() {
-      _isConnecting = true;
-      _status = 'جارٍ الاتصال بالكمبيوتر...';
-    });
+    if (_isConnecting) return;
+    setState(() => _isConnecting = true);
     try {
+      await _savedIpLoad;
+      final host = _hostController.text.trim();
+      final port = int.tryParse(_portController.text.trim());
+      if (InternetAddress.tryParse(host) == null) {
+        setState(() => _status = 'أدخل عنوان IP صحيحاً للكمبيوتر.');
+        return;
+      }
+      if (port == null || port < 1 || port > 65535) {
+        setState(() => _status = 'أدخل منفذاً صحيحاً بين 1 و65535.');
+        return;
+      }
+
+      setState(() => _status = 'جارٍ الاتصال بالكمبيوتر...');
       final socket = await Socket.connect(
         host,
         port,
@@ -97,10 +109,13 @@ class _PhoneAppState extends State<PhoneApp> {
             onDone: () => _connectionEnded(socket, null),
             cancelOnError: true,
           );
+      final saveError = await _saveLastUsedIp(host);
       if (mounted) {
         setState(() {
           _isConnected = true;
-          _status = 'متصل بالكمبيوتر. يمكنك بدء المسح.';
+          _status = saveError == null
+              ? 'متصل بالكمبيوتر. يمكنك بدء المسح.'
+              : 'متصل بالكمبيوتر، لكن $saveError';
         });
       }
     } on SocketException catch (error) {
@@ -115,6 +130,39 @@ class _PhoneAppState extends State<PhoneApp> {
       if (mounted) {
         setState(() => _isConnecting = false);
       }
+    }
+  }
+
+  Future<void> _restoreLastUsedIp() async {
+    try {
+      final savedIp = await _phonePreferences.invokeMethod<String>(
+        'getLastUsedIp',
+      );
+      if (mounted && _hostController.text.isEmpty && savedIp != null) {
+        _hostController.text = savedIp;
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _status = 'تعذر استعادة IP المحفوظ: ${error.message}');
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _status = 'ميزة استعادة IP المحفوظ غير متاحة.');
+      }
+    }
+  }
+
+  Future<String?> _saveLastUsedIp(String host) async {
+    try {
+      final saved = await _phonePreferences.invokeMethod<bool>(
+        'setLastUsedIp',
+        <String, String>{'ip': host},
+      );
+      return saved == true ? null : 'تعذر حفظ عنوان IP للاستخدام القادم.';
+    } on PlatformException catch (error) {
+      return 'تعذر حفظ عنوان IP للاستخدام القادم: ${error.message}';
+    } on MissingPluginException {
+      return 'ميزة حفظ عنوان IP للاستخدام القادم غير متاحة.';
     }
   }
 
@@ -205,9 +253,7 @@ class _PhoneAppState extends State<PhoneApp> {
       await _playSystemAlert();
     } on PlatformException catch (error) {
       await _playSystemAlert();
-      _reportFeedbackError(
-        'تعذر تشغيل نغمة القراءة المخصصة: ${error.message}',
-      );
+      _reportFeedbackError('تعذر تشغيل نغمة القراءة المخصصة: ${error.message}');
     }
   }
 
@@ -249,16 +295,46 @@ class _PhoneAppState extends State<PhoneApp> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF3F6FA),
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context),
-              _buildConnectionForm(context),
-              Expanded(child: _buildScanner()),
-              _buildStatus(context),
-            ],
-          ),
+        backgroundColor: const Color(0xFFEAF1F8),
+        body: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFE8F5FC),
+                      Color(0xFFF7F8FC),
+                      Color(0xFFECEBFA),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: -90,
+              left: -70,
+              child: _GlassOrb(color: Color(0x6675D6EB)),
+            ),
+            Positioned(
+              bottom: 80,
+              right: -100,
+              child: _GlassOrb(color: Color(0x557A93F4)),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(context),
+                  _buildConnectionForm(context),
+                  Expanded(child: _buildScanner()),
+                  _buildStatus(context),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -300,6 +376,16 @@ class _PhoneAppState extends State<PhoneApp> {
               ],
             ),
           ),
+          IconButton(
+            tooltip: 'عن التطبيق',
+            onPressed: _showAppAbout,
+            icon: const Icon(Icons.info_outline),
+            style: IconButton.styleFrom(
+              backgroundColor: const Color(0x99FFFFFF),
+              foregroundColor: const Color(0xFF176B87),
+              side: const BorderSide(color: Color(0x99FFFFFF)),
+            ),
+          ),
           Icon(
             _isConnected ? Icons.wifi : Icons.wifi_off,
             color: _isConnected ? const Color(0xFF16834A) : Colors.blueGrey,
@@ -309,21 +395,17 @@ class _PhoneAppState extends State<PhoneApp> {
     );
   }
 
+  Future<void> _showAppAbout() {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => const _PhoneAboutDialog(),
+    );
+  }
+
   Widget _buildConnectionForm(BuildContext context) {
-    return Container(
+    return _GlassPanel(
       margin: const EdgeInsets.all(14),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x0C17324D),
-            blurRadius: 22,
-            offset: Offset(0, 7),
-          ),
-        ],
-      ),
       child: Column(
         children: [
           Row(
@@ -339,8 +421,11 @@ class _PhoneAppState extends State<PhoneApp> {
                     labelText: 'IP الكمبيوتر',
                     hintText: '192.168.1.10',
                     prefixIcon: const Icon(Icons.computer_outlined),
+                    filled: true,
+                    fillColor: const Color(0x99FFFFFF),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0x667A9AAF)),
                     ),
                     isDense: true,
                   ),
@@ -356,8 +441,11 @@ class _PhoneAppState extends State<PhoneApp> {
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: 'المنفذ',
+                    filled: true,
+                    fillColor: const Color(0x99FFFFFF),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0x667A9AAF)),
                     ),
                     isDense: true,
                   ),
@@ -368,7 +456,7 @@ class _PhoneAppState extends State<PhoneApp> {
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: _GlassActionButton(
               onPressed: _isConnecting
                   ? null
                   : _isConnected
@@ -450,14 +538,10 @@ class _PhoneAppState extends State<PhoneApp> {
   }
 
   Widget _buildStatus(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    return _GlassPanel(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: _isConnected ? const Color(0xFFEAF7F0) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      tint: _isConnected ? const Color(0xBFEAF7F0) : const Color(0xCCFFFFFF),
       child: Row(
         children: [
           Icon(
@@ -482,6 +566,172 @@ Rect _scanWindowFor(Size size) {
     width: scanWidth,
     height: scanHeight,
   );
+}
+
+class _PhoneAboutDialog extends StatelessWidget {
+  const _PhoneAboutDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('عن التطبيق'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'packages/phone_app/assets/phone_app_icon.png',
+                width: 120,
+                height: 120,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'BarcodeLink Pro',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            const Text('الإصدار $barcodeLinkVersion'),
+            const Divider(height: 28),
+            const Text(barcodeLinkDescription, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            const Text(
+              barcodeLinkDeveloper,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إغلاق'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GlassPanel extends StatelessWidget {
+  const _GlassPanel({
+    required this.child,
+    this.margin = EdgeInsets.zero,
+    this.padding = EdgeInsets.zero,
+    this.tint = const Color(0xBFFFFFFF),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry margin;
+  final EdgeInsetsGeometry padding;
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: tint,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xBFFFFFFF)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1A17324D),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassActionButton extends StatelessWidget {
+  const _GlassActionButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(17),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xCC38A9CA), Color(0xCC176B87)],
+            ),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xBFFFFFFF)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33176B87),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: FilledButton.icon(
+            onPressed: onPressed,
+            icon: icon,
+            label: label,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: const Color(0x66176B87),
+              elevation: 0,
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(17),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassOrb extends StatelessWidget {
+  const _GlassOrb({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 220,
+      height: 220,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: color, blurRadius: 90, spreadRadius: 22)],
+      ),
+    );
+  }
 }
 
 class _ScannerOverlayPainter extends CustomPainter {

@@ -203,6 +203,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       ::AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
       ::AppendMenu(menu, MF_STRING, 2,
                    L"\u0625\u063A\u0644\u0627\u0642 \u0627\u0644\u062A\u0637\u0628\u064A\u0642");
+      ::AppendMenu(menu, MF_STRING, 3,
+                   L"\u0639\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642");
       ::SetForegroundWindow(GetHandle());
       const UINT selected = ::TrackPopupMenu(
           menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0,
@@ -213,6 +215,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         ::SetForegroundWindow(GetHandle());
       } else if (selected == 2) {
         ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+      } else if (selected == 3) {
+        ::ShowWindow(GetHandle(), SW_RESTORE);
+        ::SetForegroundWindow(GetHandle());
+        if (native_channel_ != nullptr) {
+          native_channel_->InvokeMethod(
+              "showAbout",
+              std::make_unique<flutter::EncodableValue>());
+        }
       }
     }
   }

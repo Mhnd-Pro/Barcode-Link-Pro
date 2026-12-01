@@ -37,6 +37,39 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "barcode_link/phone_preferences",
+        ).setMethodCallHandler { call, result ->
+            val preferences = getSharedPreferences("barcode_link", MODE_PRIVATE)
+            when (call.method) {
+                "getLastUsedIp" -> result.success(
+                    preferences.getString("last_used_ip", null),
+                )
+
+                "setLastUsedIp" -> {
+                    val ip = call.argument<String>("ip")
+                    if (ip.isNullOrBlank()) {
+                        result.error(
+                            "invalid_ip",
+                            "A non-empty IP address is required.",
+                            null,
+                        )
+                    } else if (preferences.edit().putString("last_used_ip", ip).commit()) {
+                        result.success(true)
+                    } else {
+                        result.error(
+                            "save_failed",
+                            "The IP address could not be saved.",
+                            null,
+                        )
+                    }
+                }
+
+                else -> result.notImplemented()
+            }
+        }
     }
 
     override fun onDestroy() {

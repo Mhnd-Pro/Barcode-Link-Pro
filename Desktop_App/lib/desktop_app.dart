@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'package:barcode_link_protocol/app_info.dart';
 
 import 'desktop_bridge_server.dart';
 
@@ -22,11 +25,12 @@ class _DesktopAppState extends State<DesktopApp> {
   List<String> _addresses = const <String>[];
   String _status = 'جارٍ تجهيز الاتصال...';
   bool _isStarting = false;
-  bool _sendEnterAfterScan = false;
+  bool _sendEnterAfterScan = true;
 
   @override
   void initState() {
     super.initState();
+    _native.setMethodCallHandler(_handleNativeCall);
     _bridge = DesktopBridgeServer(
       onBarcode: _sendToActiveWindow,
       onClientConnected: _markPhoneConnected,
@@ -47,6 +51,7 @@ class _DesktopAppState extends State<DesktopApp> {
 
   @override
   void dispose() {
+    _native.setMethodCallHandler(null);
     unawaited(_bridge.stop());
     _portController.dispose();
     super.dispose();
@@ -152,6 +157,21 @@ class _DesktopAppState extends State<DesktopApp> {
     }
   }
 
+  Future<Object?> _handleNativeCall(MethodCall call) async {
+    if (call.method == 'showAbout' && mounted) {
+      await _showAppAbout();
+      return null;
+    }
+    throw MissingPluginException('Unsupported native call: ${call.method}');
+  }
+
+  Future<void> _showAppAbout() {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => const _DesktopAboutDialog(),
+    );
+  }
+
   Future<void> _markPhoneConnected() async {
     if (mounted) {
       setState(() => _status = 'الهاتف متصل — يتم الإدخال في الحقل النشط.');
@@ -175,27 +195,57 @@ class _DesktopAppState extends State<DesktopApp> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF3F6FA),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildHeader(theme),
-                    const SizedBox(height: 18),
-                    _buildConnectionCard(theme),
-                    const SizedBox(height: 14),
-                    _buildStatus(theme),
-                  ],
+        backgroundColor: const Color(0xFFEAF1F8),
+        body: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFE8F5FC),
+                      Color(0xFFF7F8FC),
+                      Color(0xFFECEBFA),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+            Positioned(
+              top: -110,
+              right: -60,
+              child: _GlassOrb(color: Color(0x6675D6EB)),
+            ),
+            Positioned(
+              bottom: -100,
+              left: -90,
+              child: _GlassOrb(color: Color(0x557A93F4)),
+            ),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildHeader(theme),
+                        const SizedBox(height: 18),
+                        _buildConnectionCard(theme),
+                        const SizedBox(height: 14),
+                        _buildStatus(theme),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -226,24 +276,23 @@ class _DesktopAppState extends State<DesktopApp> {
             ],
           ),
         ),
+        IconButton(
+          tooltip: 'عن التطبيق',
+          onPressed: _showAppAbout,
+          icon: const Icon(Icons.info_outline),
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0x99FFFFFF),
+            foregroundColor: const Color(0xFF176B87),
+            side: const BorderSide(color: Color(0x99FFFFFF)),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildConnectionCard(ThemeData theme) {
-    return Container(
+    return _GlassPanel(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0C17324D),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -276,10 +325,12 @@ class _DesktopAppState extends State<DesktopApp> {
             decoration: const InputDecoration(
               labelText: 'المنفذ',
               prefixIcon: Icon(Icons.settings_ethernet),
+              filled: true,
+              fillColor: Color(0x99FFFFFF),
             ),
           ),
           const SizedBox(height: 14),
-          FilledButton.icon(
+          _GlassActionButton(
             onPressed: _isStarting
                 ? null
                 : _bridge.isRunning
@@ -307,13 +358,9 @@ class _DesktopAppState extends State<DesktopApp> {
 
   Widget _buildStatus(ThemeData theme) {
     final isRunning = _bridge.isRunning;
-    return Container(
-      width: double.infinity,
+    return _GlassPanel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isRunning ? const Color(0xFFEAF7F0) : const Color(0xFFFFF4E5),
-        borderRadius: BorderRadius.circular(14),
-      ),
+      tint: isRunning ? const Color(0xBFEAF7F0) : const Color(0xBFFFF4E5),
       child: Row(
         children: [
           Icon(
@@ -325,6 +372,174 @@ class _DesktopAppState extends State<DesktopApp> {
           const SizedBox(width: 10),
           Expanded(child: Text(_status)),
         ],
+      ),
+    );
+  }
+}
+
+class _DesktopAboutDialog extends StatelessWidget {
+  const _DesktopAboutDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('عن التطبيق'),
+      backgroundColor: const Color(0xEFFFFFFF),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: const BorderSide(color: Color(0xBFFFFFFF)),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'packages/desktop_app/assets/desktop_app_icon.png',
+                width: 120,
+                height: 120,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'BarcodeLink Pro',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            const Text('الإصدار $barcodeLinkVersion'),
+            const Divider(height: 28),
+            const Text(barcodeLinkDescription, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            const Text(
+              barcodeLinkDeveloper,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إغلاق'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GlassPanel extends StatelessWidget {
+  const _GlassPanel({
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.tint = const Color(0xBFFFFFFF),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: tint,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xBFFFFFFF)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1A17324D),
+                blurRadius: 26,
+                offset: Offset(0, 9),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassActionButton extends StatelessWidget {
+  const _GlassActionButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(17),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xCC38A9CA), Color(0xCC176B87)],
+            ),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xBFFFFFFF)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33176B87),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: FilledButton.icon(
+            onPressed: onPressed,
+            icon: icon,
+            label: label,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: const Color(0x66176B87),
+              elevation: 0,
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(17),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassOrb extends StatelessWidget {
+  const _GlassOrb({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 240,
+      height: 240,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 24)],
       ),
     );
   }
