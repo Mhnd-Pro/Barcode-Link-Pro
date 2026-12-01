@@ -21,7 +21,31 @@ class _PhoneAppState extends State<PhoneApp> {
 
   final _hostController = TextEditingController();
   final _portController = TextEditingController(text: '8765');
-  final _scannerController = MobileScannerController(autoZoom: true);
+  final _scannerController = MobileScannerController(
+    autoZoom: true,
+    formats: const <BarcodeFormat>[
+      BarcodeFormat.code128,
+      BarcodeFormat.code39,
+      BarcodeFormat.code93,
+      BarcodeFormat.codabar,
+      BarcodeFormat.dataMatrix,
+      BarcodeFormat.ean13,
+      BarcodeFormat.ean8,
+      BarcodeFormat.itf2of5,
+      BarcodeFormat.itf2of5WithChecksum,
+      BarcodeFormat.itf14,
+      BarcodeFormat.qrCode,
+      BarcodeFormat.upcA,
+      BarcodeFormat.upcE,
+      BarcodeFormat.pdf417,
+      BarcodeFormat.aztec,
+      BarcodeFormat.maxiCode,
+      BarcodeFormat.microQrCode,
+      BarcodeFormat.dataBar,
+      BarcodeFormat.dataBarExpanded,
+      BarcodeFormat.dataBarLimited,
+    ],
+  );
   Socket? _socket;
   StreamSubscription<String>? _responseSubscription;
   String _status = 'أدخل عنوان IP للكمبيوتر ثم اتصل.';
@@ -180,7 +204,10 @@ class _PhoneAppState extends State<PhoneApp> {
     } on MissingPluginException {
       await _playSystemAlert();
     } on PlatformException catch (error) {
-      _reportFeedbackError('تعذر تشغيل صوت القراءة: ${error.message}');
+      await _playSystemAlert();
+      _reportFeedbackError(
+        'تعذر تشغيل نغمة القراءة المخصصة: ${error.message}',
+      );
     }
   }
 

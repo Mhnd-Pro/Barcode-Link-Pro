@@ -12,7 +12,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        scanToneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+        scanToneGenerator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "barcode_link/phone_audio",
