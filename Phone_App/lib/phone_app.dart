@@ -23,6 +23,28 @@ class _PhoneAppState extends State<PhoneApp> {
   static const _phonePreferences = MethodChannel(
     'barcode_link/phone_preferences',
   );
+  static const _barcodeFormatLabels = <BarcodeFormat, String>{
+    BarcodeFormat.qrCode: 'QR Code',
+    BarcodeFormat.code128: 'Code 128',
+    BarcodeFormat.code39: 'Code 39',
+    BarcodeFormat.code93: 'Code 93',
+    BarcodeFormat.codabar: 'Codabar',
+    BarcodeFormat.dataMatrix: 'Data Matrix',
+    BarcodeFormat.ean13: 'EAN-13',
+    BarcodeFormat.ean8: 'EAN-8',
+    BarcodeFormat.itf2of5: 'ITF-2-of-5',
+    BarcodeFormat.itf2of5WithChecksum: 'ITF-2-of-5 (checksum)',
+    BarcodeFormat.itf14: 'ITF-14',
+    BarcodeFormat.upcA: 'UPC-A',
+    BarcodeFormat.upcE: 'UPC-E',
+    BarcodeFormat.pdf417: 'PDF417',
+    BarcodeFormat.aztec: 'Aztec',
+    BarcodeFormat.maxiCode: 'MaxiCode',
+    BarcodeFormat.microQrCode: 'Micro QR Code',
+    BarcodeFormat.dataBar: 'DataBar',
+    BarcodeFormat.dataBarExpanded: 'DataBar Expanded',
+    BarcodeFormat.dataBarLimited: 'DataBar Limited',
+  };
 
   final _hostController = TextEditingController();
   final _portController = TextEditingController(text: '8765');
@@ -55,6 +77,7 @@ class _PhoneAppState extends State<PhoneApp> {
   StreamSubscription<String>? _responseSubscription;
   String _status = 'أدخل عنوان IP للكمبيوتر ثم اتصل.';
   String? _lastBarcode;
+  String? _lastBarcodeType;
   DateTime? _lastScanTime;
   bool _isConnecting = false;
   bool _isConnected = false;
@@ -200,7 +223,9 @@ class _PhoneAppState extends State<PhoneApp> {
     }
     setState(() {
       _status = switch (accepted) {
-        true => 'تم إرسال «${_lastBarcode ?? 'الرمز'}» إلى الحقل النشط.',
+        true =>
+          'تم إرسال «${_lastBarcode ?? 'الرمز'}» من نوع '
+              '«${_lastBarcodeType ?? 'باركود'}» إلى الحقل النشط.',
         false => 'لم يستقبل الكمبيوتر الرمز. حدد حقلاً نشطاً هناك.',
         null => 'وصل رد غير معروف من الكمبيوتر.',
       };
@@ -208,15 +233,20 @@ class _PhoneAppState extends State<PhoneApp> {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    String? value;
+    Barcode? detectedBarcode;
     for (final barcode in capture.barcodes) {
       final text = barcode.rawValue ?? barcode.displayValue;
       if (text != null && text.isNotEmpty) {
-        value = text;
+        detectedBarcode = barcode;
         break;
       }
     }
-    if (value == null || value.length > ScanProtocol.maxBarcodeLength) {
+    if (detectedBarcode == null) {
+      return;
+    }
+
+    final value = detectedBarcode.rawValue ?? detectedBarcode.displayValue!;
+    if (value.length > ScanProtocol.maxBarcodeLength) {
       return;
     }
 
@@ -227,6 +257,9 @@ class _PhoneAppState extends State<PhoneApp> {
       return;
     }
     _lastBarcode = value;
+    _lastBarcodeType =
+        _barcodeFormatLabels[detectedBarcode.format] ??
+        detectedBarcode.format.name;
     _lastScanTime = now;
     unawaited(_notifyScanDetected());
 

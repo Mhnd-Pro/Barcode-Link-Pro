@@ -116,9 +116,28 @@ class _DesktopAppState extends State<DesktopApp> {
   }
 
   Future<bool> _sendToActiveWindow(String value) async {
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      try {
+        await _sendLinuxText(value, appendEnter: _sendEnterAfterScan);
+        if (mounted) {
+          setState(() => _status = 'تم إدخال الباركود في النافذة النشطة.');
+        }
+        return true;
+      } on ProcessException catch (error) {
+        if (mounted) {
+          setState(
+            () => _status =
+                'تعذر الإدخال في Linux. ثبّت xdotool على X11 أو wtype/ydotool '
+                'على Wayland: ${error.message}',
+          );
+        }
+        return false;
+      }
+    }
+
     if (defaultTargetPlatform != TargetPlatform.windows) {
       if (mounted) {
-        setState(() => _status = 'الإدخال المباشر متاح حاليًا على Windows.');
+        setState(() => _status = 'الإدخال المباشر غير متاح على هذا النظام.');
       }
       return false;
     }
@@ -148,6 +167,69 @@ class _DesktopAppState extends State<DesktopApp> {
         setState(() => _status = 'ميزة الإدخال المباشر غير متاحة.');
       }
       return false;
+    }
+  }
+
+  Future<void> _sendLinuxText(String value, {required bool appendEnter}) async {
+    final isWayland =
+        Platform.environment.containsKey('WAYLAND_DISPLAY') ||
+        Platform.environment['XDG_SESSION_TYPE'] == 'wayland';
+    final commands = isWayland
+        ? <List<String>>[
+            <String>['wtype', value],
+            <String>['ydotool', 'type', '--key-delay', '0', value],
+          ]
+        : <List<String>>[
+            <String>[
+              'xdotool',
+              'type',
+              '--clearmodifiers',
+              '--delay',
+              '0',
+              value,
+            ],
+          ];
+
+    Object? lastError;
+    for (final command in commands) {
+      try {
+        await _runLinuxCommand(command);
+      } on ProcessException catch (error) {
+        lastError = error;
+        continue;
+      }
+
+      if (appendEnter) {
+        final enterCommand = switch (command.first) {
+          'wtype' => <String>['wtype', '-k', 'Return'],
+          'ydotool' => <String>['ydotool', 'key', '28'],
+          _ => <String>['xdotool', 'key', 'Return'],
+        };
+        await _runLinuxCommand(enterCommand);
+      }
+      return;
+    }
+
+    throw ProcessException(
+      isWayland ? 'wtype/ydotool' : 'xdotool',
+      const <String>[],
+      lastError?.toString() ??
+          (isWayland
+              ? 'Install wtype or configure ydotool for this Wayland session.'
+              : 'Install xdotool for this X11 session.'),
+    );
+  }
+
+  Future<void> _runLinuxCommand(List<String> command) async {
+    final arguments = command.sublist(1);
+    final result = await Process.run(command.first, arguments);
+    if (result.exitCode != 0) {
+      throw ProcessException(
+        command.first,
+        arguments,
+        result.stderr.toString(),
+        result.exitCode,
+      );
     }
   }
 

@@ -10,6 +10,16 @@ import UIKit
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    application.isIdleTimerDisabled = true
+    super.applicationDidBecomeActive(application)
+  }
+
+  override func applicationWillResignActive(_ application: UIApplication) {
+    application.isIdleTimerDisabled = false
+    super.applicationWillResignActive(application)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
