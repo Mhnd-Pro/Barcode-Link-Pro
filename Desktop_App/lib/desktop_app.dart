@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:barcode_link_protocol/app_info.dart';
+import 'package:barcode_link_protocol/app_update.dart';
 
 import 'desktop_bridge_server.dart';
 
@@ -459,8 +460,70 @@ class _DesktopAppState extends State<DesktopApp> {
   }
 }
 
-class _DesktopAboutDialog extends StatelessWidget {
+class _DesktopAboutDialog extends StatefulWidget {
   const _DesktopAboutDialog();
+
+  @override
+  State<_DesktopAboutDialog> createState() => _DesktopAboutDialogState();
+}
+
+class _DesktopAboutDialogState extends State<_DesktopAboutDialog> {
+  bool _isChecking = false;
+  String? _updateMessage;
+  AppUpdate? _availableUpdate;
+
+  Future<void> _checkForUpdates() async {
+    setState(() {
+      _isChecking = true;
+      _updateMessage = null;
+      _availableUpdate = null;
+    });
+    try {
+      final update = await AppUpdateService.check(
+        currentVersion: barcodeLinkVersion,
+        platform: Platform.operatingSystem,
+      );
+      if (!mounted) return;
+      setState(() {
+        _availableUpdate = update;
+        _updateMessage = update == null
+            ? 'التطبيق محدّث إلى آخر إصدار.'
+            : 'يتوفر إصدار أحدث: ${update.version}.';
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _updateMessage = 'تعذر البحث عن تحديث: $error');
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
+  Future<void> _downloadUpdate() async {
+    final update = _availableUpdate;
+    if (update == null) return;
+    try {
+      if (!update.downloadUrl.isScheme('https') ||
+          update.downloadUrl.host != 'github.com') {
+        throw const FormatException('رابط التنزيل غير آمن.');
+      }
+      final command = Platform.isWindows
+          ? 'rundll32.exe'
+          : Platform.isLinux
+          ? 'xdg-open'
+          : throw UnsupportedError('فتح التنزيل غير مدعوم على هذا النظام.');
+      final arguments = Platform.isWindows
+          ? <String>[
+              'url.dll,FileProtocolHandler',
+              update.downloadUrl.toString(),
+            ]
+          : <String>[update.downloadUrl.toString()];
+      await Process.start(command, arguments, mode: ProcessStartMode.detached);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _updateMessage = 'تعذر فتح التنزيل: $error');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -502,6 +565,37 @@ class _DesktopAboutDialog extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _isChecking ? null : _checkForUpdates,
+                icon: _isChecking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.system_update_alt),
+                label: Text(_isChecking ? 'جارٍ البحث...' : 'البحث عن تحديث'),
+              ),
+            ),
+            if (_updateMessage case final message?) ...[
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center),
+            ],
+            if (_availableUpdate case final update?) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _downloadUpdate,
+                icon: const Icon(Icons.download),
+                label: Text('تنزيل الإصدار ${update.version}'),
+              ),
+              const Text(
+                'بعد التنزيل، أغلق التطبيق وفك ضغط الحزمة ثم شغّل النسخة الجديدة.',
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

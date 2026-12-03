@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:barcode_link_protocol/app_info.dart';
+import 'package:barcode_link_protocol/app_update.dart';
 import 'package:barcode_link_protocol/scan_protocol.dart';
 
 class PhoneApp extends StatefulWidget {
@@ -601,8 +602,69 @@ Rect _scanWindowFor(Size size) {
   );
 }
 
-class _PhoneAboutDialog extends StatelessWidget {
+class _PhoneAboutDialog extends StatefulWidget {
   const _PhoneAboutDialog();
+
+  @override
+  State<_PhoneAboutDialog> createState() => _PhoneAboutDialogState();
+}
+
+class _PhoneAboutDialogState extends State<_PhoneAboutDialog> {
+  bool _isChecking = false;
+  String? _updateMessage;
+  AppUpdate? _availableUpdate;
+
+  Future<void> _checkForUpdates() async {
+    setState(() {
+      _isChecking = true;
+      _updateMessage = null;
+      _availableUpdate = null;
+    });
+    try {
+      final update = await AppUpdateService.check(
+        currentVersion: barcodeLinkVersion,
+        platform: Platform.operatingSystem,
+      );
+      if (!mounted) return;
+      setState(() {
+        _availableUpdate = update;
+        _updateMessage = update == null
+            ? 'التطبيق محدّث إلى آخر إصدار.'
+            : 'يتوفر إصدار أحدث: ${update.version}.';
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _updateMessage = 'تعذر البحث عن تحديث: $error');
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
+  Future<void> _downloadUpdate() async {
+    final update = _availableUpdate;
+    if (update == null) return;
+    try {
+      await const MethodChannel('barcode_link/phone_preferences')
+          .invokeMethod<void>('openUpdateUrl', <String, String>{
+            'url': update.downloadUrl.toString(),
+          });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _updateMessage =
+              'تعذر فتح رابط التنزيل: ${error.message ?? error.code}',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _updateMessage = 'ميزة تنزيل التحديث غير متاحة.');
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _updateMessage = 'تعذر فتح التنزيل: $error');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -637,6 +699,37 @@ class _PhoneAboutDialog extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _isChecking ? null : _checkForUpdates,
+                icon: _isChecking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.system_update_alt),
+                label: Text(_isChecking ? 'جارٍ البحث...' : 'البحث عن تحديث'),
+              ),
+            ),
+            if (_updateMessage case final message?) ...[
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center),
+            ],
+            if (_availableUpdate case final update?) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _downloadUpdate,
+                icon: const Icon(Icons.download),
+                label: Text('تنزيل الإصدار ${update.version}'),
+              ),
+              const Text(
+                'بعد التنزيل، افتح ملف APK ووافق على تثبيته.',
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

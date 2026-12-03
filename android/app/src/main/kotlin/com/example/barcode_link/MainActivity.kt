@@ -1,7 +1,9 @@
 package com.example.barcode_link
 
+import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.Uri
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -75,6 +77,35 @@ class MainActivity : FlutterActivity() {
                             "The IP address could not be saved.",
                             null,
                         )
+                    }
+                }
+
+                "openUpdateUrl" -> {
+                    val url = call.argument<String>("url")
+                    val uri = url?.let(Uri::parse)
+                    if (uri == null ||
+                        uri.scheme != "https" ||
+                        uri.host != "github.com"
+                    ) {
+                        result.error(
+                            "invalid_update_url",
+                            "A trusted HTTPS GitHub URL is required.",
+                            null,
+                        )
+                    } else {
+                        try {
+                            startActivity(
+                                Intent(Intent.ACTION_VIEW, uri)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                            result.success(null)
+                        } catch (error: android.content.ActivityNotFoundException) {
+                            result.error(
+                                "no_browser",
+                                "No browser is available to open the update.",
+                                error.message,
+                            )
+                        }
                     }
                 }
 
