@@ -265,7 +265,7 @@ packages:
       path: Phone_App
       relative: true
     source: path
-    version: "1.6.6"
+    version: "1.6.8"
   plugin_platform_interface:
     dependency: transitive
     description:

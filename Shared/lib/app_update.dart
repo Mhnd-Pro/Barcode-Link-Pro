@@ -45,6 +45,9 @@ abstract final class AppUpdateService {
           .bind(response)
           .join()
           .timeout(const Duration(seconds: 15));
+      if (response.statusCode == HttpStatus.notFound) {
+        return null;
+      }
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
           'تعذر التحقق من الإصدارات (HTTP ${response.statusCode}).',

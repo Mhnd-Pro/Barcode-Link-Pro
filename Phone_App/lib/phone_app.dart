@@ -622,7 +622,7 @@ class _PhoneAboutDialogState extends State<_PhoneAboutDialog> {
     });
     try {
       final update = await AppUpdateService.check(
-        currentVersion: barcodeLinkVersion,
+        currentVersion: barcodeLinkPhoneVersion,
         platform: Platform.operatingSystem,
       );
       if (!mounted) return;
@@ -690,7 +690,7 @@ class _PhoneAboutDialogState extends State<_PhoneAboutDialog> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
-            const Text('الإصدار $barcodeLinkVersion'),
+            const Text('الإصدار $barcodeLinkPhoneVersion'),
             const Divider(height: 28),
             const Text(barcodeLinkDescription, textAlign: TextAlign.center),
             const SizedBox(height: 16),
