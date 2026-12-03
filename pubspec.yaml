@@ -55,6 +55,13 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/app_icon.png"
   remove_alpha_ios: true
+  windows:
+    generate: true
+    image_path: "assets/windows_icon.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/mac_icon.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
